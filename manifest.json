@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.5.1.0",
+        "changelog": "Freigeben, Verwerfen und „Alle freigeben“ laufen im Hintergrund: Die Plugin-Seite antwortet sofort, auch hinter einem Reverse Proxy. Behoben: Bei vielen Freigaben gab es „504 Gateway Timeout“, und die restlichen Freigaben wurden abgebrochen. Beim Job steht „Wird freigegeben …“, Hindernisse stehen beim Job und im Live-Protokoll. Beauftragte Freigaben überstehen einen Neustart; die automatische Freigabe nach Frist nutzt denselben Weg.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/SunnyTeater/crispy-chicken/releases/download/v1.5.1.0/codec-converter_1.5.1.0.zip",
+        "checksum": "58b53f09547adf12dc1949796427527b",
+        "timestamp": "2026-12-27T01:00:00Z"
+      },
+      {
         "version": "1.5.0.0",
         "changelog": "Mehrere Jobs gleichzeitig: Neue Einstellung „Gleichzeitige Jobs“ (0 = automatisch). Das Plugin erkennt die Threads des Servers, misst die Auslastung und startet einen weiteren Job, wenn genug Threads und Arbeitsspeicher frei sind. Danach misst es, ob der Durchsatz wirklich steigt, und bleibt sonst bei weniger Jobs; was sich bewährt hat, startet beim nächsten freien Platz sofort. Andere Last auf dem Server zählt unter Linux mit, Hardware-Encoder laufen automatisch nur einzeln. Bei erreichter Stream-Grenze halten alle Jobs an. Statuszeile zeigt Threads, Auslastung und Anzahl gleichzeitiger Jobs.",
         "targetAbi": "12.0.0.0",

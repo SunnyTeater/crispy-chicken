@@ -38,6 +38,12 @@ anderen Codec umwandelt (H.265/HEVC, AV1 oder H.264).
   in beiden Namen erhalten: `Film 2011-Extended-H264.mkv` / `Film 2011-Extended-HEVC.mkv`.
 - **Freigabe:** Erst mit „Freigeben“ wird das Original gelöscht, mit „Verwerfen“ die neue Datei. Ohne Entscheidung
   wird nach 14 Tagen automatisch freigegeben (einstellbar, 0 = nie).
+- **Freigeben und Verwerfen im Hintergrund (ab 1.5.1.0):** Ein Klick auf „Freigeben“, „Verwerfen“ oder „Alle
+  freigeben“ beauftragt die Aktion nur; Prüfung der neuen Datei und Löschen laufen danach im Hintergrund, eine nach der
+  anderen. Die Seite antwortet sofort, auch hinter einem Reverse Proxy (vorher gab es dort bei vielen Freigaben
+  „504 Gateway Timeout“, und die restlichen Freigaben wurden abgebrochen). Solange eine Aktion läuft, steht beim Job
+  „Wird freigegeben …“ bzw. „Wird verworfen …“; klappt sie nicht, steht der Grund beim Job und im Live-Protokoll.
+  Beauftragte Aktionen überstehen einen Neustart von Jellyfin.
 - **Beschädigte Quellen:** Liefert die Videospur kein lesbares Bild, scheitert der Job mit einer Klartext-Meldung.
   Meldet ffmpeg nur stellenweise Lesefehler, wird trotzdem umgewandelt, aber mit Warnhinweis und ohne automatische Freigabe.
 - **Geprüft:** Vor dem Ablegen und noch einmal vor dem Löschen des Originals wird die neue Datei geprüft (Codec,
@@ -56,11 +62,11 @@ anderen Codec umwandelt (H.265/HEVC, AV1 oder H.264).
 
 Danach „Codec Converter“ im Katalog installieren und Jellyfin neu starten.
 
-**Von Hand:** `codec-converter_1.5.0.0.zip` aus den Releases laden, in den Plugin-Ordner entpacken und Jellyfin neu starten:
+**Von Hand:** `codec-converter_1.5.1.0.zip` aus den Releases laden, in den Plugin-Ordner entpacken und Jellyfin neu starten:
 
-    sudo mkdir -p /var/lib/jellyfin/plugins/CodecConverter_1.5.0.0
-    sudo unzip codec-converter_1.5.0.0.zip -d /var/lib/jellyfin/plugins/CodecConverter_1.5.0.0
-    sudo chown -R jellyfin: /var/lib/jellyfin/plugins/CodecConverter_1.5.0.0
+    sudo mkdir -p /var/lib/jellyfin/plugins/CodecConverter_1.5.1.0
+    sudo unzip codec-converter_1.5.1.0.zip -d /var/lib/jellyfin/plugins/CodecConverter_1.5.1.0
+    sudo chown -R jellyfin: /var/lib/jellyfin/plugins/CodecConverter_1.5.1.0
     sudo systemctl restart jellyfin
 
 Danach: Dashboard → Codec Converter. Auf dem Server wird nichts zusätzlich installiert, das Plugin benutzt

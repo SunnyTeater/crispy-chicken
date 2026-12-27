@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <title>Codec Converter</title>
+</head>
+<body>
+    <div id="CodecConverterPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-select,emby-input">
+        <div data-role="content">
+            <div class="content-primary">
+                <style>
+                    #CodecConverterPage .ccBox { margin: 0 0 2em; padding: 1em; border: 1px solid rgba(128, 128, 128, .35); border-radius: .4em; }
+                    #CodecConverterPage .ccBox h3 { margin: 0 0 .8em; }
+                    #CodecConverterPage .ccRow { display: flex; flex-wrap: wrap; gap: 1em; align-items: flex-end; }
+                    #CodecConverterPage .ccRow > div { flex: 1 1 12em; min-width: 0; }
+                    #CodecConverterPage .ccStatus { margin: 0 0 1.5em; padding: .8em 1em; border-radius: .4em; background: rgba(128, 128, 128, .15); }
+                    #CodecConverterPage .ccStatus.ccBlocked { background: rgba(230, 150, 0, .22); }
+                    #CodecConverterPage .ccList { max-height: 28em; overflow: auto; margin: 1em 0; border: 1px solid rgba(128, 128, 128, .25); border-radius: .3em; }
+                    #CodecConverterPage .ccItem { display: flex; align-items: center; gap: .6em; padding: .35em .6em; border-bottom: 1px solid rgba(128, 128, 128, .15); }
+                    #CodecConverterPage .ccItem input[type=checkbox] { width: 1.2em; height: 1.2em; flex: none; margin: 0; }
+                    #CodecConverterPage .ccItem .ccName { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                    #CodecConverterPage .ccItem .ccMeta { flex: none; opacity: .75; font-size: .9em; text-align: right; white-space: nowrap; }
+                    #CodecConverterPage .ccItem.ccDisabled .ccName { opacity: .5; }
+                    #CodecConverterPage .ccGroup > .ccItem { font-weight: 600; }
+                    #CodecConverterPage .ccChildren { padding-left: 1.8em; }
+                    #CodecConverterPage .ccToggle { flex: none; width: 1.6em; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; font-size: 1em; }
+                    #CodecConverterPage .ccTag { display: inline-block; margin-left: .5em; padding: 0 .4em; border-radius: .3em; font-size: .8em; font-weight: 400; background: rgba(128, 128, 128, .3); }
+                    #CodecConverterPage .ccEstimate { margin: 1em 0; padding: .8em 1em; border-radius: .4em; background: rgba(0, 164, 220, .15); font-size: 1.05em; }
+                    #CodecConverterPage .ccButtons { display: flex; flex-wrap: wrap; gap: .8em; align-items: center; }
+                    #CodecConverterPage table.ccJobs { width: 100%; border-collapse: collapse; }
+                    #CodecConverterPage table.ccJobs th, #CodecConverterPage table.ccJobs td { padding: .45em .5em; text-align: left; border-bottom: 1px solid rgba(128, 128, 128, .2); vertical-align: top; }
+                    #CodecConverterPage .ccJobsWrap { overflow-x: auto; }
+                    #CodecConverterPage .ccBar { height: .5em; min-width: 6em; border-radius: .3em; background: rgba(128, 128, 128, .3); overflow: hidden; }
+                    #CodecConverterPage .ccBar > div { height: 100%; background: #00a4dc; }
+                    #CodecConverterPage .ccSmall { font-size: .85em; opacity: .75; word-break: break-word; }
+                    #CodecConverterPage .ccLog { max-height: 22em; overflow: auto; margin: 0; padding: .8em; border-radius: .3em; background: rgba(0, 0, 0, .35); font-family: monospace; font-size: .85em; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+                    #CodecConverterPage .ccWarning { margin: 0 0 1.5em; padding: .8em 1em; border-radius: .4em; background: rgba(204, 51, 51, .2); border: 1px solid #c33; }
+                </style>
+
+                <div class="verticalSection">
+                    <h2 class="sectionTitle">Codec Converter</h2>
+                    <div class="fieldDescription" style="margin-bottom: 1.5em;">
+                        Wandelt die Videospur von Filmen und Folgen mit ffmpeg in einen anderen Codec um. Tonspuren, Untertitel und Kapitel
+                        werden unverändert übernommen. Die neue Datei wird neben das Original gelegt und nach Jellyfins Versionsregel benannt:
+                        Filme „Ordnername-HEVC“, Folgen „Serie S01E05-HEVC“. Passt das Original nicht zu dieser Regel, wird es ebenfalls
+                        umbenannt (z. B. „Ordnername-H264“), samt Untertiteln, NFO, Bildern und Extras. So lassen sich beide in Jellyfin als
+                        Versionen auswählen. Erst mit der Freigabe wird das Original gelöscht.
+                    </div>
+                </div>
+
+                <div id="ccWarning" class="ccWarning" style="display: none;"></div>
+                <div id="ccStatus" class="ccStatus">Lade …</div>
+
+                <div class="ccBox">
+                    <h3>1. Auswahl</h3>
+                    <div class="ccRow">
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="ccFilterCodec">Aktueller Codec</label>
+                            <select is="emby-select" id="ccFilterCodec" class="emby-select-withcolor emby-select"></select>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="ccFilterType">Art</label>
+                            <select is="emby-select" id="ccFilterType" class="emby-select-withcolor emby-select">
+                                <option value="">Filme und Serien</option>
+                                <option value="Movie">Nur Filme</option>
+                                <option value="Episode">Nur Serien</option>
+                            </select>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="ccFilterText">Suche</label>
+                            <input is="emby-input" id="ccFilterText" type="text" autocomplete="off" />
+                        </div>
+                    </div>
+                    <div id="ccList" class="ccList"></div>
+                    <div class="ccButtons">
+                        <button is="emby-button" type="button" id="ccSelectAll" class="raised emby-button"><span>Alle angezeigten auswählen</span></button>
+                        <button is="emby-button" type="button" id="ccSelectNone" class="raised emby-button"><span>Auswahl aufheben</span></button>
+                        <button is="emby-button" type="button" id="ccReload" class="raised emby-button"><span>Bibliothek neu einlesen</span></button>
+                        <button is="emby-button" type="button" id="ccReadSource" class="raised emby-button"><span>Kompression auslesen</span></button>
+                    </div>
+                    <div class="fieldDescription">
+                        <b>Kompression auslesen:</b> liest aus den angezeigten H.264- und H.265-Dateien, mit welchem Qualitätswert (CRF) sie erzeugt wurden, und zeigt ihn in der Liste.
+                        Das steht nur in Dateien, die mit x264 oder x265 erzeugt wurden. Ausgewählte Dateien werden automatisch gelesen. <span id="ccSourceStatus"></span>
+                    </div>
+                </div>
+
+                <div class="ccBox">
+                    <h3>2. Ziel und Verlust</h3>
+                    <div class="ccRow">
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="ccTarget">Zielcodec</label>
+                            <select is="emby-select" id="ccTarget" class="emby-select-withcolor emby-select"></select>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="ccEncoder">Encoder</label>
+                            <select is="emby-select" id="ccEncoder" class="emby-select-withcolor emby-select"></select>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="ccPreset">Verlust</label>
+                            <select is="emby-select" id="ccPreset" class="emby-select-withcolor emby-select"></select>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="ccQuality">Qualitätswert (CRF)</label>
+                            <input is="emby-input" id="ccQuality" type="number" step="1" />
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="ccSpeed">Geschwindigkeit</label>
+                            <select is="emby-select" id="ccSpeed" class="emby-select-withcolor emby-select">
+                                <option value="slow">Langsam (kleinere Datei)</option>
+                                <option value="medium" selected>Mittel</option>
+                                <option value="fast">Schnell (größere Datei)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="fieldDescription" id="ccQualityHint"></div>
+                    <div class="fieldDescription">
+                        <b>Verlust / Qualitätswert:</b> Der Encoder hält die Bildqualität über den ganzen Film gleich. Bei H.264 und H.265 halbieren etwa 5 Stufen mehr die Datei,
+                        bei AV1 etwa 9. Verlorene Qualität kommt nicht zurück: ein sehr kleiner Wert macht eine schon komprimierte Quelle nicht besser, nur größer.
+                        Als Anhalt: eine mit x264 und CRF 23 erzeugte Datei wird mit H.265 erst ab etwa Qualitätswert 19 kleiner. Der CRF-Wert der Quelle steht nach dem Auslesen in der Liste.<br>
+                        <b>Geschwindigkeit:</b> wie viel Rechenzeit der Encoder aufwendet. Langsam ergibt bei gleicher Qualität die kleinste Datei, Schnell die größte. Die Qualität legt der Qualitätswert fest.<br>
+                        <b>Encoder:</b> Mit NVENC laufen Dekodieren und Kodieren auf der Grafikkarte. Welcher Encoder benutzt wurde, steht in der Warteschlange in der Spalte „Umwandlung“.
+                    </div>
+                    <div id="ccEstimate" class="ccEstimate">Nichts ausgewählt.</div>
+                    <div class="ccButtons">
+                        <button is="emby-button" type="button" id="ccPlan" class="raised button-submit emby-button"><span>Zur Warteschlange hinzufügen</span></button>
+                    </div>
+                </div>
+
+                <div class="ccBox">
+                    <h3>3. Warteschlange</h3>
+                    <div class="ccJobsWrap">
+                        <table class="ccJobs">
+                            <thead><tr><th>Datei</th><th>Umwandlung</th><th>Status</th><th>Größe</th><th></th></tr></thead>
+                            <tbody id="ccJobs"></tbody>
+                        </table>
+                    </div>
+                    <div class="ccButtons" style="margin-top: 1em;">
+                        <button is="emby-button" type="button" id="ccApproveAll" class="raised button-submit emby-button"><span>Alle freigeben</span></button>
+                        <button is="emby-button" type="button" id="ccClear" class="raised emby-button"><span>Abgeschlossene entfernen</span></button>
+                    </div>
+                </div>
+
+                <div class="ccBox">
+                    <h3>Live-Protokoll</h3>
+                    <div class="fieldDescription" style="margin-bottom: .8em;">Zeigt, was das Plugin gerade tut: den ffmpeg-Aufruf, alle paar Sekunden den Fortschritt, Pausen wegen aktiver Streams, Prüfung und Freigabe. Das Protokoll beginnt mit jedem Serverstart neu; dauerhaft steht alles im Jellyfin-Log.</div>
+                    <pre id="ccLog" class="ccLog">Noch keine Einträge.</pre>
+                </div>
+
+                <div class="ccBox">
+                    <h3>Einstellungen</h3>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ccStreamLimit">Stream-Grenze</label>
+                        <input is="emby-input" id="ccStreamLimit" type="number" min="1" max="1000" step="1" />
+                        <div class="fieldDescription">Jobs laufen nur, solange weniger Streams als dieser Wert aktiv sind. Bei 2 darf höchstens ein Stream laufen. Wird die Grenze erreicht, halten alle laufenden Jobs an und machen später an derselben Stelle weiter.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ccAutoApprove">Automatische Freigabe nach (Tagen)</label>
+                        <input is="emby-input" id="ccAutoApprove" type="number" min="0" max="3650" step="1" />
+                        <div class="fieldDescription">So lange nach der Umwandlung wird das Original automatisch gelöscht, wenn es bis dahin niemand freigegeben oder verworfen hat. 0 = nie automatisch, nur von Hand.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ccParallel">Gleichzeitige Jobs</label>
+                        <input is="emby-input" id="ccParallel" type="number" min="0" max="32" step="1" />
+                        <div class="fieldDescription">0 = automatisch: Das Plugin misst die Auslastung aller Threads des Servers und startet einen weiteren Job, wenn genug Threads und Arbeitsspeicher frei sind. Danach prüft es, ob der Durchsatz wirklich steigt, und bleibt sonst bei weniger Jobs. Hardware-Encoder laufen automatisch nur einzeln. 1 = immer nur ein Job, 2 und mehr = feste Anzahl.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ccThreads">ffmpeg-Threads</label>
+                        <input is="emby-input" id="ccThreads" type="number" min="0" max="256" step="1" />
+                        <div class="fieldDescription">Threads je Job. 0 = automatisch (alle Kerne). Ein kleinerer Wert lässt dem Server mehr Luft.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ccVaapi">VAAPI-Gerät</label>
+                        <input is="emby-input" id="ccVaapi" type="text" autocomplete="off" />
+                        <div class="fieldDescription">Nur für die VAAPI-Encoder, z. B. /dev/dri/renderD128.</div>
+                    </div>
+                    <button is="emby-button" type="button" id="ccSave" class="raised button-submit emby-button"><span>Einstellungen speichern</span></button>
+                </div>
+            </div>
+        </div>
+
+        <script type="text/javascript">
+            (function () {
+                var pluginId = '7b738b42-d885-4a24-8312-97bdd0e0e32f';
+                var page = document.querySelector('#CodecConverterPage');
+                var $ = function (selector) { return page.querySelector(selector); };
+
+                var options = null;
+                var items = [];
+                var byId = {};
+                var selected = {};
+                var expanded = {};
+                var timer = null;
+                var estimateTimer = null;
+                var estimateRun = 0;
+
+                var stateLabels = {
+                    Queued: 'Wartet', Running: 'Läuft', Paused: 'Angehalten (Streams aktiv)', Finalizing: 'Wird abgeschlossen',
+                    Done: 'Fertig, Original gelöscht', Failed: 'Fehlgeschlagen', Cancelled: 'Abgebrochen',
+                    AwaitingApproval: 'Wartet auf Freigabe', Rejected: 'Verworfen'
+                };
+                var runningStates = ['Queued', 'Running', 'Paused', 'Finalizing'];
+
+                // Jellyfin setzt Dialogtexte als HTML ein. Dateinamen und Servermeldungen duerfen dort nur als Text ankommen.
+                function plain(text) {
+                    return String(text == null ? '' : text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                }
+
+                function notify(message) {
+                    Dashboard.alert({ title: 'Codec Converter', message: plain(message) });
+                }
+
+                function confirmAction(message, action) {
+                    Dashboard.confirm(plain(message), 'Codec Converter', function (confirmed) {
+                        if (confirmed) {
+                            action();
+                        }
+                    });
+                }
+
+                function request(method, path, body) {
+                    return fetch(ApiClient.getUrl('CodecConverter/' + path), {
+                        method: method,
+                        headers: {
+                            'Authorization': 'MediaBrowser Token="' + ApiClient.accessToken() + '"',
+                            'Content-Type': 'application/json'
+                        },
+                        body: body ? JSON.stringify(body) : undefined
+                    }).then(function (response) {
+                        if (response.status === 204) {
+                            return {};
+                        }
+                        return response.json().catch(function () {
+                            return {};
+                        }).then(function (data) {
+                            if (!response.ok) {
+                                throw new Error(data.Message || data.title || ('HTTP ' + response.status));
+                            }
+                            return data;
+                        });
+                    });
+                }
+
+                function showError(error) {
+                    Dashboard.hideLoadingMsg();
+                    notify(error.message);
+                }
+
+                function el(tag, className, text) {
+                    var node = document.createElement(tag);
+                    if (className) {
+                        node.className = className;
+                    }
+                    if (text !== undefined && text !== null) {
+                        node.textContent = text;
+                    }
+                    return node;
+                }
+
+                function size(bytes) {
+                    if (!bytes || bytes <= 0) {
+                        return '–';
+                    }
+                    var units = ['B', 'KB', 'MB', 'GB', 'TB'];
+                    var i = 0;
+                    while (bytes >= 1024 && i < units.length - 1) {
+                        bytes /= 1024;
+                        i++;
+                    }
+                    return bytes.toLocaleString('de-DE', { maximumFractionDigits: i < 2 ? 0 : 1 }) + ' ' + units[i];
+                }
+
+                // Dauer in Worten: "ca. 1 h 05 min", "ca. 12 min", "unter 1 min".
+                function duration(seconds) {
+                    if (seconds === null || seconds === undefined || isNaN(seconds)) {
+                        return null;
+                    }
+                    var minutes = Math.round(seconds / 60);
+                    if (minutes < 1) {
+                        return 'unter 1 min';
+                    }
+                    if (minutes < 60) {
+                        return 'ca. ' + minutes + ' min';
+                    }
+                    var hours = Math.floor(minutes / 60);
+                    return 'ca. ' + hours + ' h ' + ('0' + (minutes % 60)).slice(-2) + ' min';
+                }
+
+                function codecLabel(codec) {
+                    var names = { h264: 'H.264', hevc: 'H.265', av1: 'AV1', mpeg4: 'MPEG-4', mpeg2video: 'MPEG-2', vc1: 'VC-1', vp9: 'VP9', vp8: 'VP8', msmpeg4v3: 'DivX 3', wmv3: 'WMV' };
+                    return names[codec] || (codec ? codec.toUpperCase() : 'unbekannt');
+                }
+
+                // Videobitrate der Quelle; ohne Angabe von Jellyfin aus Groesse und Laufzeit (dann mit Ton, deshalb "ca.").
+                function bitrateText(item) {
+                    var bits = item.VideoBitrate > 0 ? item.VideoBitrate : (item.DurationSeconds > 0 ? item.Size * 8 / item.DurationSeconds : 0);
+                    if (!bits) {
+                        return '';
+                    }
+                    var mbit = bits / 1000000;
+                    return ' · ' + (item.VideoBitrate > 0 ? '' : 'ca. ') + (mbit >= 10 ? Math.round(mbit) : mbit.toFixed(1).replace('.', ',')) + ' Mbit/s';
+                }
+
+                // Was der Encoder der Quelle in die Datei geschrieben hat: CRF-Wert, Zielbitrate oder fester Quantisierer.
+                function compressionText(item) {
+                    if (item.SourceCrf !== null && item.SourceCrf !== undefined) {
+                        return ' · CRF ' + String(Math.round(item.SourceCrf * 10) / 10).replace('.', ',');
+                    }
+                    if (item.SourceKbps) {
+                        return ' · Zielbitrate';
+                    }
+                    if (item.SourceQp !== null && item.SourceQp !== undefined) {
+                        return ' · QP ' + item.SourceQp;
+                    }
+                    return '';
+                }
+
+                function compressionTitle(item) {
+                    if (!item.SourceRead) {
+                        return 'Encoder-Angaben noch nicht ausgelesen. Sie werden gelesen, sobald die Datei ausgewählt wird, oder über „Kompression auslesen“.';
+                    }
+                    if (!item.SourceEncoder) {
+                        return 'Die Datei nennt weder Encoder noch Qualitätswert (nur x264 und x265 schreiben das hinein). Die Schätzung rechnet mit der Bitrate.';
+                    }
+                    if (item.SourceCrf !== null && item.SourceCrf !== undefined) {
+                        return 'Erzeugt mit ' + item.SourceEncoder + ', Qualitätswert (CRF) ' + item.SourceCrf + '.';
+                    }
+                    if (item.SourceKbps) {
+                        return 'Erzeugt mit ' + item.SourceEncoder + ' auf eine Zielbitrate von ' + item.SourceKbps + ' kbit/s, ohne Qualitätswert.';
+                    }
+                    return 'Erzeugt mit ' + item.SourceEncoder + '.';
+                }
+
+                var sourcePoll = null;
+                function pollSourceInfo(ids) {
+                    clearTimeout(sourcePoll);
+                    sourcePoll = setTimeout(function () {
+                        request('POST', 'SourceInfo', { ItemIds: ids }).then(function (result) {
+                            var status = $('#ccSourceStatus');
+                            if (result.Unread > 0) {
+                                status.textContent = 'Lese Kompression aus: noch ' + result.Unread + (result.Unread === 1 ? ' Datei.' : ' Dateien.');
+                                pollSourceInfo(ids);
+                                return null;
+                            }
+                            status.textContent = '';
+                            return loadItems(false).then(scheduleEstimate);
+                        }).catch(function () { $('#ccSourceStatus').textContent = ''; });
+                    }, 2000);
+                }
+
+                function selectable(item) {
+                    return !item.Blocked && !item.Queued;
+                }
+
+                // ----- Auswahl -----
+
+                function visibleItems() {
+                    var codec = $('#ccFilterCodec').value;
+                    var type = $('#ccFilterType').value;
+                    var text = $('#ccFilterText').value.trim().toLowerCase();
+                    return items.filter(function (item) {
+                        if (codec && item.Codec !== codec) {
+                            return false;
+                        }
+                        if (type && item.Type !== type) {
+                            return false;
+                        }
+                        if (text) {
+                            var haystack = (item.Name + ' ' + (item.SeriesName || '') + ' ' + item.FileName).toLowerCase();
+                            return haystack.indexOf(text) !== -1;
+                        }
+                        return true;
+                    });
+                }
+
+                function itemRow(item, label) {
+                    var row = el('label', 'ccItem' + (selectable(item) ? '' : ' ccDisabled'));
+                    var box = el('input');
+                    box.type = 'checkbox';
+                    box.disabled = !selectable(item);
+                    box.checked = !!selected[item.Id];
+                    box.addEventListener('change', function () {
+                        if (box.checked) {
+                            selected[item.Id] = true;
+                        } else {
+                            delete selected[item.Id];
+                        }
+                        renderList();
+                        scheduleEstimate();
+                    });
+                    row.appendChild(box);
+
+                    var name = el('span', 'ccName', label);
+                    name.title = item.FileName;
+                    if (item.Queued) {
+                        name.appendChild(el('span', 'ccTag', 'in Warteschlange'));
+                    } else if (item.Blocked) {
+                        name.appendChild(el('span', 'ccTag', item.Blocked));
+                    } else if (item.VideoRange && item.VideoRange !== 'SDR' && item.VideoRange !== 'Unknown') {
+                        name.appendChild(el('span', 'ccTag', item.VideoRange));
+                    }
+                    row.appendChild(name);
+                    var meta = el('span', 'ccMeta', codecLabel(item.Codec) + ' · ' + (item.Height ? item.Height + 'p' : '?') + bitrateText(item) + compressionText(item) + ' · ' + size(item.Size));
+                    meta.title = compressionTitle(item);
+                    row.appendChild(meta);
+                    return row;
+                }
+
+                function groupRow(key, label, members) {
+                    var usable = members.filter(selectable);
+                    var chosen = usable.filter(function (item) { return selected[item.Id]; }).length;
+                    var wrapper = el('div', 'ccGroup');
+                    var row = el('div', 'ccItem');
+
+                    var toggle = el('button', 'ccToggle', expanded[key] ? '▾' : '▸');
+                    toggle.type = 'button';
+                    toggle.title = expanded[key] ? 'Zuklappen' : 'Aufklappen';
+                    toggle.addEventListener('click', function () {
+                        expanded[key] = !expanded[key];
+                        renderList();
+                    });
+                    row.appendChild(toggle);
+
+                    var box = el('input');
+                    box.type = 'checkbox';
+                    box.disabled = usable.length === 0;
+                    box.checked = usable.length > 0 && chosen === usable.length;
+                    box.indeterminate = chosen > 0 && chosen < usable.length;
+                    box.addEventListener('change', function () {
+                        usable.forEach(function (item) {
+                            if (box.checked) {
+                                selected[item.Id] = true;
+                            } else {
+                                delete selected[item.Id];
+                            }
+                        });
+                        renderList();
+                        scheduleEstimate();
+                    });
+                    row.appendChild(box);
+
+                    var name = el('span', 'ccName', label);
+                    name.style.cursor = 'pointer';
+                    name.addEventListener('click', function () { toggle.click(); });
+                    row.appendChild(name);
+                    var total = members.reduce(function (sum, item) { return sum + item.Size; }, 0);
+                    row.appendChild(el('span', 'ccMeta', (chosen ? chosen + ' von ' : '') + members.length + ' Folgen · ' + size(total)));
+                    wrapper.appendChild(row);
+                    return wrapper;
+                }
+
+                function renderList() {
+                    var list = $('#ccList');
+                    var scroll = list.scrollTop;
+                    var visible = visibleItems();
+                    list.textContent = '';
+
+                    if (!visible.length) {
+                        list.appendChild(el('div', 'ccItem', items.length ? 'Kein Treffer für diesen Filter.' : 'Keine Filme oder Folgen in der Bibliothek gefunden.'));
+                        return;
+                    }
+
+                    var compare = function (a, b) { return a.localeCompare(b, 'de', { numeric: true, sensitivity: 'base' }); };
+                    var fragment = document.createDocumentFragment();
+
+                    visible.filter(function (item) { return item.Type === 'Movie'; })
+                        .sort(function (a, b) { return compare(a.Name, b.Name); })
+                        .forEach(function (item) {
+                            var year = item.Year ? '(' + item.Year + ')' : '';
+                            fragment.appendChild(itemRow(item, item.Name + (year && item.Name.indexOf(year) === -1 ? ' ' + year : '')));
+                        });
+
+                    var series = {};
+                    visible.filter(function (item) { return item.Type === 'Episode'; }).forEach(function (item) {
+                        var key = item.SeriesId || item.SeriesName;
+                        (series[key] = series[key] || { name: item.SeriesName || 'Unbekannte Serie', episodes: [] }).episodes.push(item);
+                    });
+
+                    Object.keys(series).sort(function (a, b) { return compare(series[a].name, series[b].name); }).forEach(function (seriesKey) {
+                        var show = series[seriesKey];
+                        var showNode = groupRow('s:' + seriesKey, show.name, show.episodes);
+                        fragment.appendChild(showNode);
+                        if (!expanded['s:' + seriesKey]) {
+                            return;
+                        }
+
+                        var seasons = {};
+                        show.episodes.forEach(function (item) {
+                            var number = item.Season === null || item.Season === undefined ? -1 : item.Season;
+                            (seasons[number] = seasons[number] || []).push(item);
+                        });
+
+                        var showChildren = el('div', 'ccChildren');
+                        Object.keys(seasons).map(Number).sort(function (a, b) { return a - b; }).forEach(function (number) {
+                            var seasonKey = 's:' + seriesKey + ':' + number;
+                            var label = number === -1 ? 'Ohne Staffel' : (number === 0 ? 'Specials' : 'Staffel ' + number);
+                            var seasonNode = groupRow(seasonKey, label, seasons[number]);
+                            showChildren.appendChild(seasonNode);
+                            if (!expanded[seasonKey]) {
+                                return;
+                            }
+
+                            var seasonChildren = el('div', 'ccChildren');
+                            seasons[number].sort(function (a, b) { return (a.Episode || 0) - (b.Episode || 0) || compare(a.Name, b.Name); }).forEach(function (item) {
+                                var prefix = item.Episode !== null && item.Episode !== undefined ? 'E' + ('0' + item.Episode).slice(-2) + ' – ' : '';
+                                seasonChildren.appendChild(itemRow(item, prefix + item.Name));
+                            });
+                            seasonNode.appendChild(seasonChildren);
+                        });
+                        showNode.appendChild(showChildren);
+                    });
+
+                    list.appendChild(fragment);
+                    list.scrollTop = scroll;
+                }
+
+                function renderCodecFilter() {
+                    var select = $('#ccFilterCodec');
+                    var current = select.value;
+                    var counts = {};
+                    items.forEach(function (item) {
+                        counts[item.Codec] = (counts[item.Codec] || 0) + 1;
+                    });
+                    select.textContent = '';
+                    var all = el('option', null, 'Alle Codecs (' + items.length + ')');
+                    all.value = '';
+                    select.appendChild(all);
+                    Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).forEach(function (codec) {
+                        var option = el('option', null, codecLabel(codec) + ' (' + counts[codec] + ')');
+                        option.value = codec;
+                        select.appendChild(option);
+                    });
+                    select.value = counts[current] ? current : '';
+                }
+
+                function loadItems(refresh) {
+                    return request('GET', 'Items' + (refresh ? '?refresh=true' : '')).then(function (result) {
+                        items = result;
+                        byId = {};
+                        items.forEach(function (item) { byId[item.Id] = item; });
+                        Object.keys(selected).forEach(function (id) {
+                            if (!byId[id] || !selectable(byId[id])) {
+                                delete selected[id];
+                            }
+                        });
+                        renderCodecFilter();
+                        renderList();
+                        scheduleEstimate();
+                    });
+                }
+
+                // ----- Ziel -----
+
+                function currentTarget() {
+                    var codec = $('#ccTarget').value;
+                    return options.Targets.filter(function (target) { return target.Codec === codec; })[0];
+                }
+
+                function renderTarget() {
+                    var target = currentTarget();
+                    var encoder = $('#ccEncoder');
+                    // Beim Wechsel des Zielcodecs die Encoder-Art behalten (z. B. NVENC bleibt NVENC).
+                    var previousKind = (encoder.value || '').split('_')[1] || '';
+                    encoder.textContent = '';
+                    target.Encoders.forEach(function (info) {
+                        var option = el('option', null, info.Label + (info.Available ? '' : ' (in ffmpeg nicht vorhanden)'));
+                        option.value = info.Name;
+                        option.disabled = !info.Available;
+                        encoder.appendChild(option);
+                    });
+                    var available = target.Encoders.filter(function (info) { return info.Available; });
+                    var sameKind = available.filter(function (info) { return previousKind && info.Name.split('_')[1] === previousKind; })[0];
+                    var chosen = sameKind || available[0];
+                    encoder.value = chosen ? chosen.Name : '';
+
+                    var preset = $('#ccPreset');
+                    preset.textContent = '';
+                    target.Presets.forEach(function (info) {
+                        var option = el('option', null, info.Label);
+                        option.value = info.Value;
+                        preset.appendChild(option);
+                    });
+                    var custom = el('option', null, 'Eigener Wert');
+                    custom.value = 'custom';
+                    preset.appendChild(custom);
+                    preset.value = target.Presets[1].Value;
+
+                    var quality = $('#ccQuality');
+                    quality.min = target.MinQuality;
+                    quality.max = target.MaxQuality;
+                    quality.value = target.Presets[1].Value;
+                    $('#ccQualityHint').textContent = 'Qualitätswert von ' + target.MinQuality + ' bis ' + target.MaxQuality
+                        + ': je kleiner, desto weniger Verlust und desto größer die Datei. Bei Hardware-Encodern wird der Wert als konstante Qualität übergeben und fällt bei gleicher Zahl etwas schlechter aus.';
+                    scheduleEstimate();
+                }
+
+                function buildRequest() {
+                    return {
+                        ItemIds: Object.keys(selected),
+                        TargetCodec: $('#ccTarget').value,
+                        Encoder: $('#ccEncoder').value,
+                        Quality: parseInt($('#ccQuality').value, 10),
+                        Speed: $('#ccSpeed').value
+                    };
+                }
+
+                function scheduleEstimate() {
+                    clearTimeout(estimateTimer);
+                    estimateTimer = setTimeout(updateEstimate, 250);
+                }
+
+                function updateEstimate() {
+                    var box = $('#ccEstimate');
+                    var body = buildRequest();
+                    if (!body.ItemIds.length) {
+                        box.textContent = 'Nichts ausgewählt.';
+                        return;
+                    }
+                    if (!body.Encoder || isNaN(body.Quality)) {
+                        box.textContent = 'Bitte Encoder und Qualitätswert wählen.';
+                        return;
+                    }
+
+                    var run = ++estimateRun;
+                    request('POST', 'Estimate', body).then(function (result) {
+                        if (run !== estimateRun) {
+                            return;
+                        }
+                        var saved = result.SourceBytes - result.EstimatedBytes;
+                        var percent = result.SourceBytes > 0 ? Math.round(Math.abs(saved) / result.SourceBytes * 100) : 0;
+                        var time = duration(result.EstimatedSeconds);
+                        var basis = result.WithCrf === result.Count ? 'Berechnet aus dem Qualitätswert (CRF) der Quelle und dem gewählten Qualitätswert'
+                            : result.WithCrf > 0 ? 'Berechnet aus dem Qualitätswert (CRF) der Quelle bei ' + result.WithCrf + ' von ' + result.Count + ' Dateien, sonst aus Bitrate und Auflösung'
+                            : 'Berechnet aus Bitrate und Auflösung der Quelle (kein CRF-Wert in der Datei)';
+                        box.textContent = result.Count + (result.Count === 1 ? ' Datei' : ' Dateien') + ': ' + size(result.SourceBytes)
+                            + ' → ca. ' + size(result.EstimatedBytes)
+                            + (saved >= 0 ? ' (spart ca. ' + size(saved) + ', ' + percent + ' %). ' : ' (wird ca. ' + size(-saved) + ' größer, +' + percent + ' %). ')
+                            + (result.Larger > 0 ? (result.Larger === result.Count ? 'Mit diesem Qualitätswert wird die Datei voraussichtlich größer als das Original. '
+                                : result.Larger + ' von ' + result.Count + ' Dateien werden voraussichtlich größer als das Original. ') : '')
+                            + basis + (result.Calibrated ? ', abgeglichen mit deinen bisherigen Umwandlungen. ' : '. ')
+                            + (result.Unread > 0 ? 'Lese noch die Kompression von ' + result.Unread + (result.Unread === 1 ? ' Datei' : ' Dateien') + ' aus, die Schätzung wird danach genauer. ' : '')
+                            + 'Je nach Bildinhalt kann das Ergebnis abweichen. '
+                            + (time
+                                ? 'Erwartete Rechenzeit: ' + time + ', hochgerechnet aus früheren Jobs mit diesem Encoder.'
+                                : 'Erwartete Rechenzeit: noch unbekannt, sie steht fest, sobald ein Job mit diesem Encoder und dieser Geschwindigkeit gelaufen ist.');
+                        if (result.Unread > 0) {
+                            pollSourceInfo(body.ItemIds);
+                        }
+                    }).catch(function (error) {
+                        if (run === estimateRun) {
+                            box.textContent = error.message;
+                        }
+                    });
+                }
+
+                // ----- Warteschlange -----
+
+                function renderJobs(result) {
+                    var status = $('#ccStatus');
+                    var open = result.OpenCount;
+                    var awaiting = result.AwaitingCount;
+                    status.className = 'ccStatus' + (result.IsBlocked ? ' ccBlocked' : '');
+                    var par = result.Parallel || {};
+                    var parText = par.Threads ? 'Server: ' + par.Threads + ' Threads'
+                        + (par.CpuPercent !== null && par.CpuPercent !== undefined ? ', ausgelastet ' + par.CpuPercent + ' %' : '')
+                        + (par.Running > 0 && par.JobThreads ? ' (Jobs: ' + par.JobThreads.toLocaleString('de-DE') + ' Threads)' : '')
+                        + '. Gleichzeitig: ' + par.Running + (par.Automatic
+                            ? ' (automatisch' + (par.Proven ? ', bewährt: ' + par.Proven : '') + (par.Learned ? ', mehr als ' + par.Limit + ' lohnt sich nicht' : '') + ')'
+                            : ' von ' + par.Limit)
+                        + (par.Decision && par.Running > 0 && open > par.Running ? ', kein weiterer Job: ' + par.Decision : '')
+                        + '. ' : '';
+                    status.textContent = 'Aktive Streams: ' + result.ActiveStreams + ' (Jobs laufen bei weniger als ' + result.StreamLimit + '). '
+                        + (result.IsBlocked ? 'Die Umwandlung pausiert gerade. ' : '')
+                        + parText
+                        + 'Offene Jobs: ' + open + (open && duration(result.QueueEtaSeconds) ? ' (restliche Rechenzeit ' + duration(result.QueueEtaSeconds) + ')' : '')
+                        + '. Warten auf Freigabe: ' + awaiting
+                        + (result.PendingDecisions > 0 ? ', davon werden gerade ' + result.PendingDecisions + ' im Hintergrund freigegeben oder verworfen' : '') + '.'
+                        + (result.Total > result.Jobs.length ? ' Angezeigt werden ' + result.Jobs.length + ' von ' + result.Total + ' Jobs.' : '');
+                    $('#ccApproveAll').disabled = awaiting === 0;
+
+                    var body = $('#ccJobs');
+                    body.textContent = '';
+                    if (!result.Jobs.length) {
+                        var empty = el('tr');
+                        var cell = el('td', 'ccSmall', 'Die Warteschlange ist leer.');
+                        cell.colSpan = 5;
+                        empty.appendChild(cell);
+                        body.appendChild(empty);
+                        return;
+                    }
+
+                    result.Jobs.forEach(function (job) {
+                        var row = el('tr');
+                        var nameCell = el('td', null, job.Name);
+                        if (job.State === 'AwaitingApproval' || job.State === 'Done') {
+                            nameCell.appendChild(el('div', 'ccSmall', 'Neu: ' + job.TargetName));
+                        }
+                        if (job.OriginalName && job.State !== 'Done') {
+                            nameCell.appendChild(el('div', 'ccSmall', 'Original: ' + job.SourceName + ' (vorher ' + job.OriginalName + ')'));
+                        }
+                        row.appendChild(nameCell);
+                        row.appendChild(el('td', null, codecLabel(job.SourceCodec) + ' → ' + codecLabel(job.TargetCodec) + ' (' + job.Encoder + ', ' + job.Quality + ')'));
+
+                        var state = el('td');
+                        var deciding = job.State === 'AwaitingApproval' && job.Decision;
+                        state.appendChild(el('div', null, deciding
+                            ? (job.Decision === 'Reject' ? 'Wird verworfen …' : 'Wird freigegeben …')
+                            : (stateLabels[job.State] || job.State)));
+                        if (job.State === 'Running' || job.State === 'Paused') {
+                            var bar = el('div', 'ccBar');
+                            var fill = el('div');
+                            fill.style.width = Math.round(job.Progress * 100) + '%';
+                            bar.appendChild(fill);
+                            state.appendChild(bar);
+                            state.appendChild(el('div', 'ccSmall', Math.round(job.Progress * 100) + ' %'
+                                + (job.EncodeSpeed > 0 ? ' · ' + job.EncodeSpeed.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + '× Echtzeit' : '')
+                                + (duration(job.EtaSeconds) ? ' · noch ' + duration(job.EtaSeconds) : '')));
+                        } else if (job.State === 'Queued') {
+                            state.appendChild(el('div', 'ccSmall', duration(job.EtaSeconds) ? 'Rechenzeit ' + duration(job.EtaSeconds) : 'Rechenzeit noch unbekannt'));
+                        }
+                        if (job.Message) {
+                            state.appendChild(el('div', 'ccSmall', job.Message));
+                        }
+                        if (job.DecisionError && job.State === 'AwaitingApproval' && !deciding) {
+                            var problem = el('div', 'ccSmall', job.DecisionError);
+                            problem.style.color = '#e0a030';
+                            state.appendChild(problem);
+                        }
+                        if (job.State === 'AwaitingApproval' && !deciding) {
+                            state.appendChild(el('div', 'ccSmall', job.AutoApproveAt
+                                ? 'Automatische Freigabe am ' + new Date(job.AutoApproveAt).toLocaleDateString('de-DE') + '.'
+                                : (job.SourceErrors > 0 ? 'Keine automatische Freigabe wegen der Lesefehler.' : 'Keine automatische Freigabe eingestellt.')));
+                        }
+                        row.appendChild(state);
+
+                        var sizes = size(job.SourceSize) + ' → ' + (job.ResultSize ? size(job.ResultSize) : 'ca. ' + size(job.EstimatedSize));
+                        row.appendChild(el('td', null, sizes));
+
+                        var action = el('td');
+                        var addButton = function (label, className, handler) {
+                            var button = el('button', 'raised emby-button' + (className ? ' ' + className : ''), label);
+                            button.type = 'button';
+                            button.style.margin = '0 .4em .4em 0';
+                            button.addEventListener('click', handler);
+                            action.appendChild(button);
+                        };
+                        var reload = function () {
+                            return refreshJobs().then(function () { return loadItems(false); });
+                        };
+                        if (deciding) {
+                            // Laeuft im Hintergrund; das Ergebnis erscheint hier und im Live-Protokoll.
+                        } else if (job.State === 'AwaitingApproval') {
+                            addButton('Freigeben', 'button-submit', function () {
+                                confirmAction('Original „' + job.SourceName + '“ endgültig löschen und „' + job.TargetName + '“ behalten?', function () {
+                                    request('POST', 'Jobs/' + encodeURIComponent(job.Id) + '/Approve').then(reload).catch(showError);
+                                });
+                            });
+                            addButton('Verwerfen', '', function () {
+                                confirmAction('Neue Datei „' + job.TargetName + '“ löschen und das Original behalten?', function () {
+                                    request('POST', 'Jobs/' + encodeURIComponent(job.Id) + '/Reject').then(reload).catch(showError);
+                                });
+                            });
+                        } else if (job.State !== 'Finalizing') {
+                            addButton(runningStates.indexOf(job.State) !== -1 ? 'Abbrechen' : 'Entfernen', '', function () {
+                                request('DELETE', 'Jobs/' + encodeURIComponent(job.Id)).then(reload).catch(showError);
+                            });
+                        }
+                        row.appendChild(action);
+                        body.appendChild(row);
+                    });
+                }
+
+                var lastOpen = -1;
+                var ticks = 0;
+                var refreshUntil = 0;
+                function refreshJobs() {
+                    return request('GET', 'Jobs').then(function (result) {
+                        renderJobs(result);
+                        var open = result.OpenCount;
+
+                        // Nach einem fertigen Job dauert es etwa eine Minute, bis Jellyfin die neue Datei eingelesen hat.
+                        // In dieser Zeit die Auswahl regelmaessig auffrischen.
+                        ticks++;
+                        if (lastOpen !== -1 && open < lastOpen) {
+                            refreshUntil = Date.now() + 120000;
+                            loadItems(true).catch(function () {});
+                        } else if (Date.now() < refreshUntil && ticks % 5 === 0) {
+                            loadItems(true).catch(function () {});
+                        }
+                        lastOpen = open;
+                    });
+                }
+
+                // ----- Live-Protokoll -----
+
+                var logSeq = 0;
+                var logLines = [];
+                function refreshLog() {
+                    return request('GET', 'Log?after=' + logSeq).then(function (result) {
+                        if (!result.Lines.length) {
+                            return;
+                        }
+                        var box = $('#ccLog');
+                        var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+                        result.Lines.forEach(function (line) {
+                            logSeq = Math.max(logSeq, line.Seq);
+                            logLines.push(line.Text);
+                        });
+                        if (logLines.length > 400) {
+                            logLines = logLines.slice(-400);
+                        }
+                        box.textContent = logLines.join('\n');
+                        if (atBottom) {
+                            box.scrollTop = box.scrollHeight;
+                        }
+                    });
+                }
+
+                // ----- Einstellungen -----
+
+                function loadSettings() {
+                    return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        $('#ccStreamLimit').value = config.StreamLimit;
+                        $('#ccAutoApprove').value = config.AutoApproveDays;
+                        $('#ccThreads').value = config.Threads;
+                        $('#ccParallel').value = config.ParallelJobs || 0;
+                        $('#ccVaapi').value = config.VaapiDevice || '';
+                    });
+                }
+
+                function loadOptions() {
+                    return request('GET', 'Options').then(function (result) {
+                        options = result;
+                        var warning = $('#ccWarning');
+                        var messages = [];
+                        if (!result.CanPause) {
+                            messages.push('Unter Windows kann ein laufender Job nicht angehalten werden: er läuft zu Ende, auch wenn Streams starten. Neue Jobs warten trotzdem.');
+                        }
+                        warning.style.display = messages.length ? '' : 'none';
+                        warning.textContent = messages.join(' ');
+                        var target = $('#ccTarget');
+                        if (!target.options.length) {
+                            result.Targets.forEach(function (info) {
+                                var option = el('option', null, info.Label);
+                                option.value = info.Codec;
+                                target.appendChild(option);
+                            });
+                            renderTarget();
+                        }
+                    });
+                }
+
+                // ----- Ereignisse -----
+
+                ['#ccFilterCodec', '#ccFilterType'].forEach(function (selector) {
+                    $(selector).addEventListener('change', renderList);
+                });
+                $('#ccFilterText').addEventListener('input', renderList);
+
+                $('#ccSelectAll').addEventListener('click', function () {
+                    visibleItems().filter(selectable).forEach(function (item) { selected[item.Id] = true; });
+                    renderList();
+                    scheduleEstimate();
+                });
+                $('#ccSelectNone').addEventListener('click', function () {
+                    selected = {};
+                    renderList();
+                    scheduleEstimate();
+                });
+                $('#ccReadSource').addEventListener('click', function () {
+                    var ids = visibleItems().slice(0, 5000).map(function (item) { return item.Id; });
+                    if (!ids.length) {
+                        return;
+                    }
+                    request('POST', 'SourceInfo', { ItemIds: ids }).then(function (result) {
+                        if (result.Unread > 0) {
+                            $('#ccSourceStatus').textContent = 'Lese Kompression aus: noch ' + result.Unread + (result.Unread === 1 ? ' Datei.' : ' Dateien.');
+                            pollSourceInfo(ids);
+                        } else {
+                            $('#ccSourceStatus').textContent = 'Alle angezeigten Dateien sind ausgelesen.';
+                        }
+                    }).catch(showError);
+                });
+                $('#ccReload').addEventListener('click', function () {
+                    Dashboard.showLoadingMsg();
+                    loadItems(true).then(function () { Dashboard.hideLoadingMsg(); }).catch(showError);
+                });
+
+                $('#ccTarget').addEventListener('change', renderTarget);
+                $('#ccEncoder').addEventListener('change', scheduleEstimate);
+                $('#ccSpeed').addEventListener('change', scheduleEstimate);
+                $('#ccPreset').addEventListener('change', function () {
+                    if ($('#ccPreset').value !== 'custom') {
+                        $('#ccQuality').value = $('#ccPreset').value;
+                    }
+                    scheduleEstimate();
+                });
+                $('#ccQuality').addEventListener('input', function () {
+                    var value = $('#ccQuality').value;
+                    var match = currentTarget().Presets.filter(function (info) { return String(info.Value) === value; })[0];
+                    $('#ccPreset').value = match ? match.Value : 'custom';
+                    scheduleEstimate();
+                });
+
+                $('#ccPlan').addEventListener('click', function () {
+                    var body = buildRequest();
+                    if (!body.ItemIds.length) {
+                        notify('Bitte zuerst Filme oder Folgen auswählen.');
+                        return;
+                    }
+                    Dashboard.showLoadingMsg();
+                    request('POST', 'Jobs', body).then(function (result) {
+                        Dashboard.hideLoadingMsg();
+                        selected = {};
+                        var message = result.Added + (result.Added === 1 ? ' Job' : ' Jobs') + ' hinzugefügt.';
+                        if (result.Skipped.length) {
+                            message += ' Übersprungen: ' + result.Skipped.slice(0, 10).join('; ') + (result.Skipped.length > 10 ? ' und ' + (result.Skipped.length - 10) + ' weitere' : '') + '.';
+                        }
+                        notify(message);
+                        return Promise.all([loadItems(false), refreshJobs()]);
+                    }).catch(showError);
+                });
+
+                $('#ccApproveAll').addEventListener('click', function () {
+                    confirmAction('Alle wartenden Umwandlungen freigeben? Die Originale werden endgültig gelöscht.', function () {
+                        Dashboard.showLoadingMsg();
+                        request('POST', 'Jobs/ApproveAll').then(function (result) {
+                            Dashboard.hideLoadingMsg();
+                            var message = result.Queued + (result.Queued === 1 ? ' Datei wird' : ' Dateien werden') + ' im Hintergrund freigegeben. Den Fortschritt zeigen die Liste und das Live-Protokoll.';
+                            if (result.Errors.length) {
+                                message += ' Nicht freigegeben: ' + result.Errors.slice(0, 10).join('; ') + '.';
+                            }
+                            notify(message);
+                            return refreshJobs().then(function () { return loadItems(false); });
+                        }).catch(showError);
+                    });
+                });
+
+                $('#ccClear').addEventListener('click', function () {
+                    request('POST', 'Jobs/ClearFinished').then(refreshJobs).catch(showError);
+                });
+
+                $('#ccSave').addEventListener('click', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        config.StreamLimit = Math.max(1, parseInt($('#ccStreamLimit').value, 10) || 2);
+                        config.AutoApproveDays = Math.max(0, parseInt($('#ccAutoApprove').value, 10) || 0);
+                        config.Threads = Math.max(0, parseInt($('#ccThreads').value, 10) || 0);
+                        config.ParallelJobs = Math.min(32, Math.max(0, parseInt($('#ccParallel').value, 10) || 0));
+                        config.VaapiDevice = $('#ccVaapi').value.trim();
+                        return ApiClient.updatePluginConfiguration(pluginId, config);
+                    }).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                        return Promise.all([loadOptions(), refreshJobs()]);
+                    }).catch(showError);
+                });
+
+                function stopTimer() {
+                    if (timer) {
+                        clearInterval(timer);
+                        timer = null;
+                    }
+                }
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    lastOpen = -1;
+                    logSeq = 0;
+                    logLines = [];
+                    refreshLog().catch(function () {});
+                    Promise.all([loadOptions(), loadSettings(), refreshJobs()]).then(function () {
+                        return loadItems(false);
+                    }).then(function () {
+                        Dashboard.hideLoadingMsg();
+                    }).catch(showError);
+
+                    stopTimer();
+                    timer = setInterval(function () {
+                        if (!document.body.contains(page)) {
+                            stopTimer();
+                            return;
+                        }
+                        if (!document.hidden && page.offsetParent !== null) {
+                            refreshJobs().catch(function () {});
+                            refreshLog().catch(function () {});
+                        }
+                    }, 3000);
+                });
+                page.addEventListener('pagehide', stopTimer);
+                page.addEventListener('viewhide', stopTimer);
+            })();
+        </script>
+    </div>
+</body>
+</html>
